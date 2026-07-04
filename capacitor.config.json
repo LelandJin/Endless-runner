@@ -1,0 +1,9 @@
+{
+  "appId": "com.lelandjin.neonrunner",
+  "appName": "Neon Runner",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0a0a12"
+  }
+}

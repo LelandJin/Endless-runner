@@ -3,7 +3,7 @@
 *   collaborator names: Leland Jin(Programmer), Qingzhao Cao(Lakery-Character Artist), Qijun Lin (Jerry - Artist/programmer)
 *   game title: Neon Runner
 *   date completed: May 5, 2021
-*   creative tilt justification: 
+*   creative tilt justification:
 
       programming:
         1. We used localStorage to track longest time lasted across restarts.
@@ -29,22 +29,28 @@ const tileSize = 35;
 // reserve keyboard variables
 let keyC, keyF, keyR, keyLEFT, keyRIGHT, keyUP, keyDOWN, keyW, keyS, keyA, keyD, keyQ, keyP, keyM, keyV;
 
-// Global variables/storages
-localStorage.setItem("NeonRunnerBestTime", 0);
-//localStorage.setItem("RocketPatrolTopScore", 0);
+// true on iPhone/iPad/Android — used to show touch controls instead of keyboard hints
+const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
-//localStorage.setItem("RocketPatrolSettings", {});
-
+// only initialize best time once, so it survives page reloads and app relaunches
+if (localStorage.getItem("NeonRunnerBestTime") === null) {
+  localStorage.setItem("NeonRunnerBestTime", 0);
+}
 
 // main game object
 let config = {
   type: Phaser.WEBGL,
   width: 840,
   height: 525,
+  scale: {
+    // scale the fixed-size game world to fill any phone/desktop screen
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH
+  },
   physics: {
     default: 'arcade',
     arcade: {
-      debug: false, // set to true to see velocity vectors and hitboxes 
+      debug: false, // set to true to see velocity vectors and hitboxes
       gravity: {
         x: 0,
         y: 0
@@ -54,17 +60,7 @@ let config = {
   scene: [Menu, Credit, Jump]
 };
 
-/* Legacy config
-let configOld = {
-  type: Phaser.CANVAS,
-  width: 640,
-  height: 480,
-  scene: [Menu, Play]
-}
-*/
-
 var game = new Phaser.Game(config);
-// var oldgame = new Phaser.Game(configOld);
 
 // set UI sizes
 let borderUISize = game.config.height / 15;
@@ -76,4 +72,3 @@ let borderPadding = borderUISize / 3;
 *   See README.md
 ********************************************************************************************************************************
 */
-

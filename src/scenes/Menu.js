@@ -9,57 +9,70 @@ class Menu extends Phaser.Scene {
 
     // load image
     this.load.image('menu_background', './assets/MENU.png');
-
   }
 
   create() {
-    // menu text configuration
-    let menuConfig = {
-      fontFamily: 'Courier',
-      fontSize: '28px',
-      backgroundColor: '#F3B141',
-      color: '#843605',
-      align: 'right',
-      padding: {
-        top: 5,
-        bottom: 5,
-      },
-      fixedWidth: 0
-    }
     // Create background img
     this.add.image(410, 250, 'menu_background');
-    
-    // show menu text
-    menuConfig.backgroundColor = 'yellow';
-    menuConfig.color = '#000';
 
-    // Legacy add text was intergrated into background
-    //this.add.text(game.config.width / 2, game.config.height / 2 + borderUISize + borderPadding - 20, 'Press ↑ to Play', menuConfig).setOrigin(0.5);
+    // panel that covers the legacy "[P]LAY / [C]REDIT" text baked into MENU.png
+    this.add.rectangle(420, 392, 340, 215, 0x0a0a12, 1)
+      .setStrokeStyle(2, 0x00ffcc, 0.6);
+
+    // tappable buttons (work with mouse too); keyboard P/C still supported below
+    this.makeButton(game.config.width / 2, 345, '▶  PLAY', () => this.startGame());
+    this.makeButton(game.config.width / 2, 425, 'CREDITS', () => this.showCredits());
+
+    const hint = IS_TOUCH ? 'Tap a button to start' : '(P)lay   (C)redits';
+    this.add.text(game.config.width / 2, 480, hint, {
+      fontFamily: 'Courier',
+      fontSize: '16px',
+      color: '#9cf'
+    }).setOrigin(0.5);
 
     // define keys
-    keyC = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C)
-    keyLEFT = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT);
-    keyRIGHT = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT);
-    keyUP = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.UP);
-    keyDOWN = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN);
-    keyP = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.P)
-    
+    keyC = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.C);
+    keyP = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.P);
+  }
 
+  makeButton(x, y, label, onClick) {
+    const btn = this.add.text(x, y, label, {
+      fontFamily: 'Courier',
+      fontSize: '30px',
+      fontStyle: 'bold',
+      color: '#00ffcc',
+      backgroundColor: '#101828',
+      padding: { left: 26, right: 26, top: 10, bottom: 10 }
+    }).setOrigin(0.5);
+
+    btn.setInteractive({ useHandCursor: true })
+      .on('pointerover', () => btn.setStyle({ color: '#ffffff', backgroundColor: '#1b2a44' }))
+      .on('pointerout', () => btn.setStyle({ color: '#00ffcc', backgroundColor: '#101828' }))
+      .on('pointerdown', () => btn.setScale(0.95))
+      .on('pointerup', () => {
+        btn.setScale(1);
+        onClick();
+      });
+    return btn;
+  }
+
+  startGame() {
+    this.sound.play('switchsound');
+    this.scene.start("jumpScene");
+  }
+
+  showCredits() {
+    this.sound.play('switchsound');
+    this.scene.start("creditScene");
   }
 
   update() {
-
     if (Phaser.Input.Keyboard.JustDown(keyP)) {
-      this.sound.play('switchsound');
-      this.scene.start("jumpScene");
+      this.startGame();
     }
 
     if (Phaser.Input.Keyboard.JustDown(keyC)) {
-      this.scene.start("creditScene");
-      this.sound.play('switchsound');
-      // console.log("credit restarted");
+      this.showCredits();
     }
-
-
   }
 }

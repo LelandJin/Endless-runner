@@ -1,0 +1,19 @@
+{
+  "name": "neon-runner",
+  "version": "1.1.0",
+  "description": "Neon Runner - endless runner game (Phaser 3), wrapped with Capacitor for iOS",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "build": "node scripts/build-www.js",
+    "ios:sync": "npm run build && npx cap sync ios",
+    "ios:open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
