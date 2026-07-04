@@ -1,8 +1,17 @@
-// A play scene with jump implemented
+// The gameplay scene: survive the neon streets, dodge riders, grab coins.
+//
+// Game design:
+//  - Enemies spawn from the right on a timer that tightens as the game speeds up.
+//    ~25% are red-tinted "chasers" that drift toward the player's height.
+//  - Score ticks up every second (scaled by speed and multiplier); coins are
+//    worth 100 x multiplier. Every 5 coins raises the multiplier (max x5).
+//  - A shield power-up (the 'bouns' sprite) drifts by occasionally and absorbs
+//    one hit, with a second of invulnerability after it pops.
+//  - Speed increases every 15 seconds, up to 3x. Background scroll, spawn rate,
+//    and enemy velocity all scale with it.
 class Jump extends Phaser.Scene {
     constructor() {
         super('jumpScene');
-        this.guiGenerated = false;
     }
 
     preload() {
@@ -13,13 +22,14 @@ class Jump extends Phaser.Scene {
         this.load.audio('selectsound', './assets/switchsound.wav'); // can replace with Select.wav
         this.load.audio('jumpsound', './assets/jumpsound.wav');
         this.load.audio('pickupcoin', './assets/Pickup_Coin.wav');
+        this.load.audio('gameoversound', './assets/gameover.mp3');
 
         this.load.path = './assets/';
         this.load.atlas('platformer', 'spritesheet.png', 'spritesheet.json');
     }
 
     create() {
-        // variables and settings
+        // player tuning
         this.ACCELERATION = 1500;
         this.MAX_X_VEL = 500;   // pixels/second
         this.MAX_Y_VEL = 5000;
@@ -28,11 +38,16 @@ class Jump extends Phaser.Scene {
         this.JUMP_VELOCITY = -700;
         this.Y_GRAVITY = 2600;
         this.groundY = 420;
-        this.gameOver = false;
-        this.WORLD_COLLIDE = true;
 
+        // run state
+        this.gameOver = false;
         this.initialTime = 0;
+        this.score = 0;
         this.coinCount = 0;
+        this.multiplier = 1;
+        this.gameSpeed = 1;       // scales spawns, enemy speed, background scroll
+        this.hasShield = false;
+        this.invulnUntil = this.time.now + 1500; // starting grace so the first spawn can't cheap-shot you
         this.jumps = this.MAX_JUMPS;
         this.jumping = false;
         this.jumpHoldMs = 0;
@@ -42,112 +57,47 @@ class Jump extends Phaser.Scene {
         this.touchRight = false;
         this.touchJump = false;
 
-        this.BGcolor = '#223344';
-
-        // setup dat.gui for Game Devs
-        if (this.guiGenerated == true) { // change true to false to enable gui
-            this.gui = new dat.GUI();
-            let playerFolder = this.gui.addFolder('Player Parameters');
-            playerFolder.add(this, 'ACCELERATION', 0, 2500).step(50);
-            playerFolder.add(this, 'DRAG', 0, 2000).step(50);
-            playerFolder.add(this, 'JUMP_VELOCITY', -2000, 0).step(50);
-            playerFolder.add(this, 'MAX_JUMPS', 1, 5).step(1);
-            playerFolder.open();
-
-            let settingsFolder = this.gui.addFolder('Settings');
-            settingsFolder.add(this, 'Y_GRAVITY', 0, 5000).step(50);
-            settingsFolder.addColor(this, 'BGcolor');
-            settingsFolder.add(this, 'WORLD_COLLIDE');
-            this.guiGenerated = true; // prevent multiple gui on screen
-        }
-
-        // place tile sprite
+        // scrolling world
         this.backgroundIMG = this.add.tileSprite(0, 0, 1338, 525, 'backgroundIMG').setOrigin(0, 0);
+        this.groundSprite = this.add.tileSprite(0, game.config.height - tileSize, game.config.width, tileSize, 'ground').setOrigin(0);
+        this.cameras.main.setBackgroundColor('#223344');
 
-        // For each 1000 ms or 1 second, call updateTime
+        // one-second heartbeat: clock, score trickle, difficulty ramp
         this.timedEvent = this.time.addEvent({ delay: 1000, callback: this.updateTime, callbackScope: this, loop: true });
-
-        // add 3 initial drivers
-        this.driver01 = this.physics.add.sprite(this.randint(700, game.config.width - tileSize), this.randint(200, 300), 'platformer', 'enemy');
-        this.driver01.body.setAllowGravity(false).setVelocityX(-1 * this.randint(100, 200));
-        this.driver02 = this.physics.add.sprite(this.randint(700, game.config.width - tileSize), this.randint(300, 400), 'platformer', 'enemy');
-        this.driver02.body.setAllowGravity(false).setVelocityX(-1 * this.randint(200, 300));
-        this.driver03 = this.physics.add.sprite(this.randint(720, game.config.width - tileSize), this.randint(400, 500), 'platformer', 'enemy');
-        this.driver03.body.setAllowGravity(false).setVelocityX(-1 * this.randint(250, 320));
 
         // set up character
         this.character = this.physics.add.sprite(game.config.width / 2, game.config.height / 2, 'platformer', 'stand01').setScale(SCALE * 2);
         this.character.dead = false;
-        this.character.setCollideWorldBounds(this.WORLD_COLLIDE);
+        this.character.setCollideWorldBounds(true);
         this.character.body.setSize(20, 55, 0); // usage: setSize(width, height, center); set the size of the hitbox
         this.character.setMaxVelocity(this.MAX_X_VEL, this.MAX_Y_VEL);
 
-        // create animations
-        this.anims.create({
-            key: 'walk',
-            frames: this.anims.generateFrameNames('platformer', {
-                prefix: 'walk',
-                start: 1,
-                end: 6,
-                suffix: '',
-                zeroPad: 2
-            }),
-            frameRate: 7,
-            repeat: -1
-        });
-        this.anims.create({
-            key: 'jump',
-            defaultTextureKey: 'platformer',
-            frames: [
-                { frame: 'jump' }
-            ],
-            repeat: -1
-        });
-        this.anims.create({
-            key: 'stand',
-            defaultTextureKey: 'platformer',
-            frames: this.anims.generateFrameNames('platformer', {
-                prefix: 'stand',
-                start: 1,
-                end: 2,
-                suffix: '',
-                zeroPad: 2
-            }),
-        });
-        this.anims.create({
-            key: 'dead',
-            defaultTextureKey: 'platformer',
-            frames: this.anims.generateFrameNames('platformer', {
-                prefix: 'dead',
-                start: 1,
-                end: 2,
-                suffix: '',
-                zeroPad: 2
-            }),
+        this.createAnimations();
+
+        // enemies spawn from the right edge on a tightening timer
+        this.enemies = this.physics.add.group({ allowGravity: false });
+        this.physics.add.overlap(this.character, this.enemies, this.hitEnemy, null, this);
+        this.spawnEnemy();          // one immediately so the street is never empty
+        this.scheduleNextEnemy();
+
+        this.spawnCoin();
+        this.scheduleShield();
+
+        // coin sparkle burst on pickup
+        this.coinParticles = this.add.particles('platformer');
+        this.coinEmitter = this.coinParticles.createEmitter({
+            frame: 'money',
+            speed: { min: 80, max: 220 },
+            scale: { start: 0.5, end: 0 },
+            lifespan: 450,
+            gravityY: 400,
+            on: false
         });
 
         // set up Phaser-provided cursor key input
         cursors = this.input.keyboard.createCursorKeys();
-
-        // crashing into any driver kills the character
-        const crashDriver = (character, driver) => {
-            if (!this.gameOver) {
-                character.dead = true;
-                driver.destroy();
-            }
-        };
-        this.physics.add.collider(this.character, this.driver01, crashDriver);
-        this.physics.add.collider(this.character, this.driver02, crashDriver);
-        this.physics.add.collider(this.character, this.driver03, crashDriver);
-
-        // coins respawn after pickup so collecting stays part of the game loop
-        this.spawnCoin();
-
-        // Define keys
-        keyP = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.P);
         keyM = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.M);
         keyR = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
-        keyQ = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
 
         this.createHUD();
         if (IS_TOUCH) {
@@ -171,16 +121,49 @@ class Jump extends Phaser.Scene {
         }
     }
 
+    createAnimations() {
+        this.anims.create({
+            key: 'walk',
+            frames: this.anims.generateFrameNames('platformer', {
+                prefix: 'walk', start: 1, end: 6, suffix: '', zeroPad: 2
+            }),
+            frameRate: 7,
+            repeat: -1
+        });
+        this.anims.create({
+            key: 'jump',
+            defaultTextureKey: 'platformer',
+            frames: [{ frame: 'jump' }],
+            repeat: -1
+        });
+        this.anims.create({
+            key: 'stand',
+            defaultTextureKey: 'platformer',
+            frames: this.anims.generateFrameNames('platformer', {
+                prefix: 'stand', start: 1, end: 2, suffix: '', zeroPad: 2
+            }),
+        });
+        this.anims.create({
+            key: 'dead',
+            defaultTextureKey: 'platformer',
+            frames: this.anims.generateFrameNames('platformer', {
+                prefix: 'dead', start: 1, end: 2, suffix: '', zeroPad: 2
+            }),
+        });
+    }
+
     createHUD() {
         // translucent top bar so HUD text is readable over the scrolling background
         this.add.rectangle(0, 0, game.config.width, 46, 0x0a0a12, 0.6).setOrigin(0).setDepth(5);
 
         const hudStyle = { fontFamily: 'Courier', fontSize: '18px', color: '#ffffff' };
-        this.add.image(28, 23, 'platformer', 'money').setScale(0.7).setDepth(6);
-        this.coinText = this.add.text(48, 23, 'x ' + this.coinCount, hudStyle).setOrigin(0, 0.5).setDepth(6);
-        this.timeText = this.add.text(game.config.width / 2, 23, 'Time ' + this.formatTime(this.initialTime), hudStyle).setOrigin(0.5).setDepth(6);
+        this.scoreText = this.add.text(20, 23, 'Score 0', hudStyle).setOrigin(0, 0.5).setDepth(6);
+        this.add.image(230, 23, 'platformer', 'money').setScale(0.7).setDepth(6);
+        this.coinText = this.add.text(250, 23, 'x 0', hudStyle).setOrigin(0, 0.5).setDepth(6);
+        this.multiplierText = this.add.text(330, 23, 'x1', { fontFamily: 'Courier', fontSize: '18px', color: '#ffd700' }).setOrigin(0, 0.5).setDepth(6);
+        this.timeText = this.add.text(480, 23, 'Time ' + this.formatTime(this.initialTime), hudStyle).setOrigin(0.5, 0.5).setDepth(6);
         this.besttimeText = this.add.text(game.config.width - 20, 23,
-            'Best ' + this.formatTime(localStorage.getItem("NeonRunnerBestTime")),
+            'Best ' + this.getBestScore(),
             { fontFamily: 'Courier', fontSize: '18px', color: '#00ffcc' }).setOrigin(1, 0.5).setDepth(6);
 
         if (!IS_TOUCH) {
@@ -231,87 +214,180 @@ class Jump extends Phaser.Scene {
         menuBtn.on('pointerup', () => this.goToMenu());
     }
 
-    spawnCoin() {
-        this.coin = this.physics.add.sprite(this.randint(tileSize, 400), this.randint(tileSize, 400), 'platformer', 'money');
-        this.coin.body.setAllowGravity(false).setVelocityX(-1 * this.randint(150, 600));
-        this.physics.add.overlap(this.character, this.coin, (character, coin) => {
-            if (!this.gameOver) {
-                this.coinCount += 1;
-                this.sound.play('pickupcoin');
-                this.coinText.setText('x ' + this.coinCount);
-                coin.destroy();
-                this.coin = null;
-                // respawn a fresh coin shortly after pickup
-                this.time.delayedCall(800, () => {
-                    if (!this.gameOver) this.spawnCoin();
-                });
+    // ------------------------------------------------------------ spawners
+
+    spawnEnemy() {
+        if (this.gameOver) return;
+        // early spawns steer clear of the player's row so the run starts fair
+        let y = this.randint(120, game.config.height - 45);
+        if (this.initialTime < 5) {
+            for (let i = 0; i < 5 && Math.abs(y - this.character.y) < 110; i++) {
+                y = this.randint(120, game.config.height - 45);
             }
+        }
+        const enemy = this.enemies.create(game.config.width + 60, y, 'platformer', 'enemy');
+        enemy.body.setVelocityX(-1 * this.randint(120, 260) * this.gameSpeed);
+        // some enemies home in on the player's height — tinted red as a warning
+        enemy.isChaser = Math.random() < 0.25;
+        if (enemy.isChaser) {
+            enemy.setTint(0xff6666);
+        }
+    }
+
+    scheduleNextEnemy() {
+        if (this.gameOver) return;
+        // spawn faster as the run goes on: 1600ms at the start, floor of 500ms
+        const delay = Math.max(500, (1600 - this.initialTime * 8) / this.gameSpeed);
+        this.time.delayedCall(delay, () => {
+            this.spawnEnemy();
+            this.scheduleNextEnemy();
         });
     }
 
+    spawnCoin() {
+        if (this.gameOver) return;
+        this.coin = this.physics.add.sprite(game.config.width + 40, this.randint(tileSize, this.groundY), 'platformer', 'money');
+        this.coin.body.setAllowGravity(false).setVelocityX(-1 * this.randint(150, 350) * this.gameSpeed);
+        this.physics.add.overlap(this.character, this.coin, (character, coin) => {
+            if (this.gameOver) return;
+            this.coinCount += 1;
+            this.multiplier = Math.min(5, 1 + Math.floor(this.coinCount / 5));
+            const points = 100 * this.multiplier;
+            this.score += points;
+            if (this.cache.audio.exists('pickupcoin')) this.sound.play('pickupcoin');
+            this.coinEmitter.explode(8, coin.x, coin.y);
+            this.addFloatingText(coin.x, coin.y - 20, '+' + points, '#ffd700');
+            this.coinText.setText('x ' + this.coinCount);
+            this.multiplierText.setText('x' + this.multiplier);
+            this.scoreText.setText('Score ' + this.score);
+            coin.destroy();
+            this.coin = null;
+            this.time.delayedCall(600, () => this.spawnCoin());
+        });
+    }
+
+    scheduleShield() {
+        if (this.gameOver) return;
+        this.time.delayedCall(this.randint(12000, 20000), () => {
+            if (this.gameOver) return;
+            const item = this.physics.add.sprite(game.config.width + 40, this.randint(80, this.groundY), 'platformer', 'bouns');
+            item.body.setAllowGravity(false).setVelocityX(-140);
+            this.tweens.add({ targets: item, y: item.y + 30, duration: 700, yoyo: true, repeat: -1 });
+            this.physics.add.overlap(this.character, item, (character, pickup) => {
+                if (this.gameOver || this.hasShield) return;
+                this.hasShield = true;
+                character.setTint(0x88ffff);
+                this.addFloatingText(character.x, character.y - 55, 'SHIELD!', '#00ffff');
+                if (this.cache.audio.exists('selectsound')) this.sound.play('selectsound');
+                pickup.destroy();
+            });
+            this.scheduleShield();
+        });
+    }
+
+    // ------------------------------------------------------------ combat
+
+    hitEnemy(character, enemy) {
+        if (this.gameOver || this.time.now < this.invulnUntil) return;
+        if (this.hasShield) {
+            // the shield takes the hit: pop it, grant a second of invulnerability
+            this.hasShield = false;
+            character.clearTint();
+            this.invulnUntil = this.time.now + 1000;
+            enemy.destroy();
+            this.cameras.main.flash(150, 0, 200, 255);
+            this.addFloatingText(character.x, character.y - 55, 'SHIELD SAVED YOU', '#00ffff');
+            this.tweens.add({ targets: character, alpha: 0.3, duration: 100, yoyo: true, repeat: 4, onComplete: () => character.setAlpha(1) });
+        } else {
+            character.dead = true;
+            enemy.destroy();
+            this.cameras.main.shake(250, 0.012);
+        }
+    }
+
+    addFloatingText(x, y, str, color) {
+        const t = this.add.text(x, y, str, {
+            fontFamily: 'Courier', fontSize: '20px', fontStyle: 'bold', color: color
+        }).setOrigin(0.5).setDepth(15);
+        this.tweens.add({ targets: t, y: y - 45, alpha: 0, duration: 900, onComplete: () => t.destroy() });
+    }
+
+    // ------------------------------------------------------------ scene flow
+
     restartGame() {
         this.pauseBGM();
-        this.sound.play('selectsound');
+        if (this.cache.audio.exists('selectsound')) this.sound.play('selectsound');
         this.scene.restart();
     }
 
     goToMenu() {
         this.pauseBGM();
-        this.sound.play('selectsound');
+        if (this.cache.audio.exists('selectsound')) this.sound.play('selectsound');
         this.scene.start("menuScene");
+    }
+
+    getBestScore() {
+        return parseInt(localStorage.getItem("NeonRunnerBestScore") || "0", 10);
     }
 
     onGameOver() {
         this.gameOver = true;
-        this.MAX_JUMPS = 0; // dead man no jumps
         this.jumps = 0;
+        this.pauseBGM();
+        if (this.cache.audio.exists('gameoversound')) this.sound.play('gameoversound', { volume: 0.8 });
 
-        // persist best time
-        if (this.initialTime > localStorage.getItem("NeonRunnerBestTime")) {
-            localStorage.setItem("NeonRunnerBestTime", this.initialTime);
+        const isRecord = this.score > this.getBestScore();
+        if (isRecord) {
+            localStorage.setItem("NeonRunnerBestScore", this.score);
         }
-        const best = localStorage.getItem("NeonRunnerBestTime");
-        this.besttimeText.setText('Best ' + this.formatTime(best));
+        this.besttimeText.setText('Best ' + this.getBestScore());
 
         // dark overlay + results + restart/menu buttons
         this.add.rectangle(0, 0, game.config.width, game.config.height, 0x000000, 0.6).setOrigin(0).setDepth(20);
-        this.add.text(game.config.width / 2, 170, 'GAME OVER', {
+        this.add.text(game.config.width / 2, 150, 'GAME OVER', {
             fontFamily: 'Courier', fontSize: '52px', fontStyle: 'bold', color: '#ff5566'
         }).setOrigin(0.5).setDepth(21);
-        this.add.text(game.config.width / 2, 235,
-            `Time ${this.formatTime(this.initialTime)}   Coins ${this.coinCount}   Best ${this.formatTime(best)}`, {
-            fontFamily: 'Courier', fontSize: '22px', color: '#ffffff'
+        this.add.text(game.config.width / 2, 215, `Score ${this.score}`, {
+            fontFamily: 'Courier', fontSize: '34px', fontStyle: 'bold', color: '#ffd700'
         }).setOrigin(0.5).setDepth(21);
+        this.add.text(game.config.width / 2, 262,
+            `Time ${this.formatTime(this.initialTime)}   Coins ${this.coinCount}   Best ${this.getBestScore()}`, {
+            fontFamily: 'Courier', fontSize: '20px', color: '#ffffff'
+        }).setOrigin(0.5).setDepth(21);
+        if (isRecord) {
+            const rec = this.add.text(game.config.width / 2, 108, '★ NEW BEST! ★', {
+                fontFamily: 'Courier', fontSize: '24px', fontStyle: 'bold', color: '#00ffcc'
+            }).setOrigin(0.5).setDepth(21);
+            this.tweens.add({ targets: rec, scale: 1.15, duration: 400, yoyo: true, repeat: -1 });
+        }
 
         const btnStyle = {
             fontFamily: 'Courier', fontSize: '28px', fontStyle: 'bold', color: '#00ffcc',
             backgroundColor: '#101828', padding: { left: 24, right: 24, top: 10, bottom: 10 }
         };
-        const restartBtn = this.add.text(game.config.width / 2 - 110, 320, 'RESTART', btnStyle)
+        const restartBtn = this.add.text(game.config.width / 2 - 110, 330, 'RESTART', btnStyle)
             .setOrigin(0.5).setDepth(21).setInteractive({ useHandCursor: true });
         restartBtn.on('pointerup', () => this.restartGame());
-        const menuBtn = this.add.text(game.config.width / 2 + 110, 320, 'MENU', btnStyle)
+        const menuBtn = this.add.text(game.config.width / 2 + 110, 330, 'MENU', btnStyle)
             .setOrigin(0.5).setDepth(21).setInteractive({ useHandCursor: true });
         menuBtn.on('pointerup', () => this.goToMenu());
 
         if (!IS_TOUCH) {
-            this.add.text(game.config.width / 2, 380, '(R)estart   (M)enu', {
+            this.add.text(game.config.width / 2, 390, '(R)estart   (M)enu', {
                 fontFamily: 'Courier', fontSize: '16px', color: '#9cf'
             }).setOrigin(0.5).setDepth(21);
         }
     }
 
+    // ------------------------------------------------------------ main loop
+
     update(time, delta) {
-        // allow dat.gui updates on some parameters
         this.physics.world.gravity.y = this.Y_GRAVITY;
-        this.cameras.main.setBackgroundColor(this.BGcolor);
 
         if (this.character.dead && !this.gameOver) {
             this.onGameOver();
         }
 
-        // check keyboard input ...
-        // press R to restart the game
         if (Phaser.Input.Keyboard.JustDown(keyR)) {
             this.restartGame();
             return;
@@ -336,17 +412,12 @@ class Jump extends Phaser.Scene {
             // set acceleration to 0 so DRAG will take over
             this.character.body.setAccelerationX(0);
             this.character.body.setDragX(this.DRAG);
-            if (this.character.dead) {
-                this.character.anims.play('dead');
-            } else {
-                this.character.anims.play('stand');
-            }
+            this.character.anims.play(this.character.dead ? 'dead' : 'stand');
         }
 
         // check if character is grounded
         this.character.isGrounded = this.character.body.y >= this.groundY;
 
-        // if so, we have jumps to spare
         if (this.character.isGrounded && !this.character.dead) {
             this.jumps = this.MAX_JUMPS; // refresh jumps
             this.jumping = false;
@@ -362,7 +433,7 @@ class Jump extends Phaser.Scene {
         const jumpHeld = !this.character.dead && (cursors.up.isDown || this.touchJump);
         if (jumpHeld) {
             if (this.jumps > 0 && this.jumpHoldMs < 150) {
-                if (this.jumpHoldMs === 0) {
+                if (this.jumpHoldMs === 0 && this.cache.audio.exists('jumpsound')) {
                     this.sound.play('jumpsound');
                 }
                 this.character.body.velocity.y = this.JUMP_VELOCITY;
@@ -378,17 +449,29 @@ class Jump extends Phaser.Scene {
             this.jumpHoldMs = 0;
         }
 
-        // wrap physics object(s) .wrap(gameObject, padding) — skip destroyed ones
-        for (const driver of [this.driver01, this.driver02, this.driver03]) {
-            if (driver.active && driver.body) {
-                this.physics.world.wrap(driver, driver.width / 2);
+        // enemy housekeeping: chasers drift toward the player, off-screen enemies despawn
+        this.enemies.children.each((enemy) => {
+            if (!enemy.active) return;
+            if (enemy.x < -80) {
+                enemy.destroy();
+                return;
             }
-        }
+            if (enemy.isChaser && !this.gameOver) {
+                enemy.body.velocity.y = Phaser.Math.Clamp(this.character.y - enemy.y, -90, 90);
+            }
+        });
+
+        // coin that slips past comes back around
         if (this.coin && this.coin.body) {
             this.physics.world.wrap(this.coin, this.coin.width / 2);
         }
-        this.backgroundIMG.tilePositionX += 3;  // update tile sprite
+
+        // scrolling speeds up with difficulty
+        this.backgroundIMG.tilePositionX += 2 * this.gameSpeed;
+        this.groundSprite.tilePositionX += 3 * this.gameSpeed;
     }
+
+    // ------------------------------------------------------------ helpers
 
     pauseBGM() {
         if (this.bgm && this.bgm.isPlaying) {
@@ -401,20 +484,28 @@ class Jump extends Phaser.Scene {
     }
 
     formatTime(seconds) {
-        // Minutes
         var minutes = Math.floor(seconds / 60);
-        // Seconds
         var partInSeconds = seconds % 60;
-        // Adds left zeros to seconds
         partInSeconds = partInSeconds.toString().padStart(2, '0');
-        // Returns formated time
         return `${minutes}:${partInSeconds}`;
     }
 
     updateTime() {
-        if (!this.gameOver) {
-            this.initialTime += 1;
-            this.timeText.setText('Time ' + this.formatTime(this.initialTime));
+        if (this.gameOver) return;
+        this.initialTime += 1;
+        this.timeText.setText('Time ' + this.formatTime(this.initialTime));
+
+        // score trickles in every second, faster at higher speed and multiplier
+        this.score += Math.round(10 * this.multiplier * this.gameSpeed);
+        this.scoreText.setText('Score ' + this.score);
+
+        // every 15 seconds the city gets meaner
+        if (this.initialTime % 15 === 0 && this.gameSpeed < 3) {
+            this.gameSpeed = Math.round((this.gameSpeed + 0.25) * 100) / 100;
+            const t = this.add.text(game.config.width / 2, 140, 'SPEED UP!', {
+                fontFamily: 'Courier', fontSize: '36px', fontStyle: 'bold', color: '#ff9944'
+            }).setOrigin(0.5).setDepth(15);
+            this.tweens.add({ targets: t, scale: 1.4, alpha: 0, duration: 1100, onComplete: () => t.destroy() });
         }
     }
 }
