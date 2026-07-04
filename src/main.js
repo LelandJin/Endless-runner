@@ -32,9 +32,9 @@ let keyC, keyF, keyR, keyLEFT, keyRIGHT, keyUP, keyDOWN, keyW, keyS, keyA, keyD,
 // true on iPhone/iPad/Android — used to show touch controls instead of keyboard hints
 const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
-// only initialize best time once, so it survives page reloads and app relaunches
-if (localStorage.getItem("NeonRunnerBestTime") === null) {
-  localStorage.setItem("NeonRunnerBestTime", 0);
+// only initialize best score once, so it survives page reloads and app relaunches
+if (localStorage.getItem("NeonRunnerBestScore") === null) {
+  localStorage.setItem("NeonRunnerBestScore", 0);
 }
 
 // main game object

@@ -19,9 +19,15 @@ class Menu extends Phaser.Scene {
     this.add.rectangle(420, 392, 340, 215, 0x0a0a12, 1)
       .setStrokeStyle(2, 0x00ffcc, 0.6);
 
+    this.add.text(game.config.width / 2, 312, 'Dodge riders · Grab coins · Survive', {
+      fontFamily: 'Courier',
+      fontSize: '16px',
+      color: '#ffd700'
+    }).setOrigin(0.5);
+
     // tappable buttons (work with mouse too); keyboard P/C still supported below
-    this.makeButton(game.config.width / 2, 345, '▶  PLAY', () => this.startGame());
-    this.makeButton(game.config.width / 2, 425, 'CREDITS', () => this.showCredits());
+    this.makeButton(game.config.width / 2, 358, '▶  PLAY', () => this.startGame());
+    this.makeButton(game.config.width / 2, 432, 'CREDITS', () => this.showCredits());
 
     const hint = IS_TOUCH ? 'Tap a button to start' : '(P)lay   (C)redits';
     this.add.text(game.config.width / 2, 480, hint, {

@@ -33,6 +33,19 @@ Features matched:
 
 ### Change log:
 
+`Release v2.0`
+- Gameplay redesign: endless enemy spawner with red "chaser" riders, score
+  system with coin multipliers (every 5 coins, up to x5), shield power-up
+  that absorbs one hit, and difficulty that ramps every 15 seconds (up to 3x)
+- Game juice: coin particle bursts, floating score popups, screen shake on
+  death, SPEED UP! callouts, NEW BEST! celebration
+- Visible scrolling ground; best score saved across sessions
+
+`Release v1.1`
+- Playable on iPhone: responsive scaling, on-screen touch controls
+- New HUD, menus, and game-over screen; native iOS app via Capacitor
+  with a TestFlight release pipeline (docs/TESTFLIGHT.md)
+
 `Release v1.0`: May 8, 2021
 - Playable game
 - removed legacy js files.
