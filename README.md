@@ -14,6 +14,14 @@ Date: May 8, 2021
 You can use Python as a web server to host the game locally:
 `python3 -m http.server`
 
+### Play on iPhone 📱
+The game is now mobile-ready: it scales to any screen, has on-screen touch
+controls (◀ ▶ move, JUMP), and ships as a native iOS app via Capacitor
+(`ios/` folder). To distribute it through TestFlight, follow
+[docs/TESTFLIGHT.md](docs/TESTFLIGHT.md) — after a one-time Apple Developer
+setup, the GitHub Actions workflow **iOS TestFlight** builds, signs, and
+uploads a build with one click.
+
 Hours taken: 
  - storyboard:          about 2 hours
  - code for Alpha v0.1: 1 hour 
